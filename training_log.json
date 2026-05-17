@@ -1,0 +1,13 @@
+[
+  {
+    "iteration": 1,
+    "dataset_size": 39,
+    "avg_policy_loss": 2.571624279022217,
+    "avg_value_loss": 1.0145467519760132,
+    "avg_game_length": 13.0,
+    "win_black": 1,
+    "win_white": 2,
+    "draws": 0,
+    "timestamp": 1778461472.0516007
+  }
+]

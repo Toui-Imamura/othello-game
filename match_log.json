@@ -1,0 +1,182 @@
+[
+  {
+    "winner": 1,
+    "score": {
+      "black": 44,
+      "white": 20
+    },
+    "timestamp": 1779041362.9115248,
+    "match_number": 1
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 40,
+      "white": 24
+    },
+    "timestamp": 1779041404.989048,
+    "match_number": 2
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 43,
+      "white": 21
+    },
+    "timestamp": 1779041451.816926,
+    "match_number": 3
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 57,
+      "white": 7
+    },
+    "timestamp": 1779041476.7566164,
+    "match_number": 4
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 39,
+      "white": 25
+    },
+    "timestamp": 1779041514.6247106,
+    "match_number": 5
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 55,
+      "white": 7
+    },
+    "timestamp": 1779041551.8937063,
+    "match_number": 6
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 40,
+      "white": 24
+    },
+    "timestamp": 1779041575.6287315,
+    "match_number": 7
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 51,
+      "white": 12
+    },
+    "timestamp": 1779041624.2578137,
+    "match_number": 8
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 53,
+      "white": 0
+    },
+    "timestamp": 1779041658.580769,
+    "match_number": 9
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 48,
+      "white": 16
+    },
+    "timestamp": 1779041681.747827,
+    "match_number": 10
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 15,
+      "white": 0
+    },
+    "timestamp": 1779041686.9735765,
+    "match_number": 11
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 59,
+      "white": 5
+    },
+    "timestamp": 1779041731.997993,
+    "match_number": 12
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 55,
+      "white": 9
+    },
+    "timestamp": 1779041771.9910474,
+    "match_number": 13
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 39,
+      "white": 25
+    },
+    "timestamp": 1779041803.1925137,
+    "match_number": 14
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 59,
+      "white": 2
+    },
+    "timestamp": 1779041822.9345062,
+    "match_number": 15
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 28,
+      "white": 0
+    },
+    "timestamp": 1779041835.0417535,
+    "match_number": 16
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 45,
+      "white": 19
+    },
+    "timestamp": 1779041877.1542025,
+    "match_number": 17
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 49,
+      "white": 15
+    },
+    "timestamp": 1779041896.6738954,
+    "match_number": 18
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 41,
+      "white": 23
+    },
+    "timestamp": 1779041928.5203636,
+    "match_number": 19
+  },
+  {
+    "winner": 1,
+    "score": {
+      "black": 39,
+      "white": 25
+    },
+    "timestamp": 1779041968.5827694,
+    "match_number": 20
+  }
+]

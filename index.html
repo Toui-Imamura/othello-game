@@ -1,0 +1,305 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>8x8 Othello — AlphaZero Toy</title>
+    <style>
+      body{font-family:Arial,Helvetica,sans-serif;background:#f6f6f6;padding:20px}
+      .board-wrap{display:inline-block;background:#0a5c2a;padding:12px;border-radius:8px}
+      .row{display:flex}
+      .cell{width:70px;height:70px;display:flex;align-items:center;justify-content:center;margin:4px;position:relative;cursor:pointer}
+      .cell-inner{width:56px;height:56px;border-radius:50%;background:transparent;box-shadow:inset 0 -2px 0 rgba(0,0,0,0.2)}
+      .piece-black{background:#111}
+      .piece-white{background:#fff;border:1px solid #ddd}
+      .legal-dot{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,0.8);position:absolute;pointer-events:none}
+      .visit-badge{position:absolute;bottom:4px;right:6px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:2px 4px;border-radius:6px}
+      .last-move{outline:3px solid #ff0;box-shadow:0 0 8px #ff0}
+      .info{display:inline-block;vertical-align:top;margin-left:18px}
+      .btn{display:inline-block;padding:8px 12px;margin:6px;border:0;background:#2d89ef;color:#fff;border-radius:6px;cursor:pointer}
+      .muted{color:#333;margin-top:6px}
+      .score{font-weight:bold;margin-top:8px}
+    </style>
+  </head>
+  <body>
+    <h2>8×8 オセロ — AlphaZero トイ</h2>
+    <div>
+      <div class="board-wrap" id="board-wrap"></div>
+      <div class="info">
+        <div>現在の手番: <span id="current-player">黒</span></div>
+        <div class="score">スコア — 黒: <span id="score-black">2</span> / 白: <span id="score-white">2</span></div>
+        <div class="score">対局回数（リセット後）: <span id="match-count">0</span></div>
+        <div class="muted">操作: 空いているセルをクリックして置きます。パスは自動判定されます。</div>
+        <div style="margin-top:8px">
+          <button id="cpu-vs-az" class="btn">CPU(黒) vs AlphaZero(白)</button>
+          <button id="reset" class="btn">リセット（学習リセット）</button>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:18px">
+      <h3>学習の可視化</h3>
+      <div><button id="refresh-plot" class="btn">グラフ更新</button></div>
+      <div style="margin-top:8px">
+        <canvas id="train-canvas" width="600" height="260" style="border:1px solid #ccc;background:#fff;max-width:100%"></canvas>
+        <div style="margin-top:8px">
+          <input id="auto-count" type="number" value="1000" style="width:100px" />
+          <button id="auto-start" class="btn">自動対局開始</button>
+          <span id="auto-status" style="margin-left:8px">停止</span>
+        </div>
+        <div style="margin-top:8px"><canvas id="winrate-canvas" width="600" height="80" style="border:1px solid #ccc;background:#fff;max-width:100%"></canvas></div>
+      </div>
+    </div>
+
+    <script>
+      const SIZE = 8;
+      let board = Array(SIZE).fill(0).map(()=>Array(SIZE).fill(0));
+      function initBoard(){
+        for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) board[r][c]=0;
+        // center 4 for 8x8
+        board[3][3] = -1; board[3][4]=1; board[4][3]=1; board[4][4]=-1;
+      }
+      let player = 1; // 1: black (human), -1: white (AI)
+      let modelLoaded = false;
+
+      function inBounds(r,c){ return r>=0 && r<SIZE && c>=0 && c<SIZE }
+
+      function wouldFlip(r,c,pl){
+        if(board[r][c]!==0) return false;
+        const dirs = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+        for(const d of dirs){
+          let rr=r+d[0], cc=c+d[1];
+          let found=false;
+          while(inBounds(rr,cc) && board[rr][cc] === -pl){ found=true; rr+=d[0]; cc+=d[1]; }
+          if(found && inBounds(rr,cc) && board[rr][cc] === pl) return true;
+        }
+        return false;
+      }
+
+      function legalMovesFor(pl){
+        const moves = [];
+        for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++) if(wouldFlip(r,c,pl)) moves.push(r*SIZE+c);
+        return moves;
+      }
+
+      function applyMove(r,c,pl){
+        if(r===null){ player = -pl; return; }
+        if(!wouldFlip(r,c,pl)) return false;
+        board[r][c]=pl;
+        const dirs = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+        for(const d of dirs){
+          let rr=r+d[0], cc=c+d[1];
+          const toFlip=[];
+          while(inBounds(rr,cc) && board[rr][cc] === -pl){ toFlip.push([rr,cc]); rr+=d[0]; cc+=d[1]; }
+          if(toFlip.length>0 && inBounds(rr,cc) && board[rr][cc] === pl){
+            for(const f of toFlip) board[f[0]][f[1]] = pl;
+          }
+        }
+        player = -pl;
+        return true;
+      }
+
+      function computeScore(){
+        let b=0,w=0; for(let r=0;r<SIZE;r++) for(let c=0;c<SIZE;c++){ if(board[r][c]===1) b++; else if(board[r][c]===-1) w++; }
+        return [b,w];
+      }
+
+      // pendingVisits is set during replay to show MCTS visit counts before applying move
+      window.pendingVisits = null;
+      window.lastMoveIndex = null;
+      function render(){
+        const wrap = document.getElementById('board-wrap');
+        wrap.innerHTML='';
+        const moves = new Set(legalMovesFor(player));
+        for(let r=0;r<SIZE;r++){
+          const row = document.createElement('div'); row.className='row';
+          for(let c=0;c<SIZE;c++){
+            const cell = document.createElement('div'); cell.className='cell';
+            cell.onclick = ()=>{ onCellClick(r,c); };
+            const inner = document.createElement('div'); inner.className='cell-inner';
+            if(board[r][c]===1) { inner.classList.add('piece-black'); }
+            else if(board[r][c]===-1){ inner.classList.add('piece-white'); }
+            cell.appendChild(inner);
+            if(moves.has(r*SIZE+c)){
+              const dot = document.createElement('div'); dot.className='legal-dot'; cell.appendChild(dot);
+            }
+            // show visit badge if pendingVisits provided
+            const idx = r*SIZE + c;
+            if(window.pendingVisits && window.pendingVisits[idx] && window.pendingVisits[idx] > 0){
+              const badge = document.createElement('div'); badge.className='visit-badge'; badge.textContent = Math.round(window.pendingVisits[idx]); cell.appendChild(badge);
+            }
+            if(window.lastMoveIndex === idx){ cell.classList.add('last-move'); }
+            row.appendChild(cell);
+          }
+          wrap.appendChild(row);
+        }
+        const cur = document.getElementById('current-player'); cur.textContent = (player===1)?'黒':'白';
+        const sc = computeScore(); document.getElementById('score-black').textContent = sc[0]; document.getElementById('score-white').textContent = sc[1];
+      }
+
+      async function aiTurn(){
+        // if AI has no moves, pass
+        const legalAI = legalMovesFor(player);
+        if(legalAI.length===0){
+          player = -player; render(); return;
+        }
+        // request AI move from server
+        try{
+          const resp = await fetch('/ai_move',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({board:board,player:player})});
+          const j = await resp.json();
+          const mv = j.move === null ? null : j.move;
+          if(mv===null){ player = -player; render(); return; }
+          const mr = Math.floor(mv / SIZE), mc = mv % SIZE;
+          applyMove(mr,mc,player);
+          render();
+        }catch(e){ alert('AI呼び出しに失敗しました: '+e); }
+      }
+
+      function onCellClick(r,c){
+        const legal = legalMovesFor(player);
+        if(legal.length===0){ alert('あなたはパスです（置ける場所がありません）'); player = -player; render(); setTimeout(aiTurn, 200); return; }
+        if(!wouldFlip(r,c,player)){ return; }
+        applyMove(r,c,player);
+        render();
+        // after human move, if it's AI's turn, call AI
+        if(player===-1){ setTimeout(aiTurn, 150); }
+      }
+
+      // load button removed; server auto-initializes model if none loaded
+
+      // realtime plot: listen to server-sent events
+      const canvas = document.getElementById('train-canvas');
+      const ctx = canvas.getContext('2d');
+      function clearCanvas(){ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+      function drawSimpleLinePlot(area, arrays, colors, labels){
+        const padding = 8;
+        const w = area.w - padding*2; const h = area.h - padding*2;
+        const x0 = area.x + padding; const y0 = area.y + padding;
+        // find max length and value range
+        const xs = arrays[0].length ? arrays[0].map((_,i)=>i) : [];
+        let maxVal = 1e-6; let minVal = 1e9;
+        arrays.forEach(a=>{ a.forEach(v=>{ if(v>maxVal) maxVal=v; if(v<minVal) minVal=v; }); });
+        if(minVal===1e9) minVal=0;
+        const range = Math.max(1e-6, maxVal - minVal);
+        // draw axes
+        ctx.strokeStyle='#ccc'; ctx.lineWidth=1; ctx.strokeRect(area.x, area.y, area.w, area.h);
+        // draw each array
+        arrays.forEach((arr,i)=>{
+          ctx.beginPath(); ctx.strokeStyle = colors[i] || '#000';
+          arr.forEach((v,idx)=>{
+            const x = x0 + (w * (idx / Math.max(1, arr.length-1)));
+            const y = y0 + h - ( (v - minVal) / range * h );
+            if(idx===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+          });
+          ctx.stroke();
+        });
+        // legend
+        labels.forEach((lab,i)=>{ ctx.fillStyle = colors[i]||'#000'; ctx.fillRect(area.x + 6 + i*80, area.y + 6, 10,10); ctx.fillStyle='#000'; ctx.fillText(labels[i], area.x + 20 + i*80, area.y + 16); });
+      }
+
+      function updatePlots(payload){
+        clearCanvas(); ctx.fillStyle='#000'; ctx.font='12px sans-serif';
+        const pad = 10; const w = canvas.width; const h = canvas.height;
+        // Plot per-match final piece counts (black vs white)
+        if(payload.matches && payload.matches.length>0){
+          const blacks = payload.matches.map(m=> (m.score && typeof m.score.black==='number')? m.score.black : 0 );
+          const whites = payload.matches.map(m=> (m.score && typeof m.score.white==='number')? m.score.white : 0 );
+          drawSimpleLinePlot({x:pad,y:pad,w:w-2*pad,h:h-2*pad}, [blacks,whites], ['#111','#999'], ['black pieces','white pieces']);
+          try{ document.getElementById('match-count').textContent = payload.match_count || payload.matches.length; }catch(e){}
+        } else {
+          ctx.fillText('matches: no data', pad+6, 20);
+          try{ document.getElementById('match-count').textContent = 0; }catch(e){}
+        }
+      }
+
+      // open SSE
+      try{
+        const es = new EventSource('/events');
+        es.onmessage = (e)=>{ try{ const d = JSON.parse(e.data); updatePlots(d); }catch(err){ console.error('invalid SSE data', err); } };
+        es.onerror = (ev)=>{ console.warn('SSE error', ev); };
+      }catch(e){ console.warn('EventSource not available', e); }
+
+      // auto-play controls
+      document.getElementById('auto-start').onclick = async ()=>{
+        const cnt = parseInt(document.getElementById('auto-count').value) || 1000;
+        document.getElementById('auto-status').textContent = '起動中...';
+        try{
+          const r = await fetch('/auto_play', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({count: cnt})});
+          const j = await r.json();
+          if(j.started){ document.getElementById('auto-status').textContent = '実行中: ' + j.count; }
+          else { document.getElementById('auto-status').textContent = '開始失敗'; }
+        }catch(e){ console.error('auto_play failed', e); document.getElementById('auto-status').textContent = '失敗'; }
+      };
+
+      // winrate canvas updater
+      const wrCanvas = document.getElementById('winrate-canvas'); const wrCtx = wrCanvas.getContext('2d');
+      function updateWinrate(matches){
+        wrCtx.clearRect(0,0,wrCanvas.width,wrCanvas.height); wrCtx.fillStyle='#fff'; wrCtx.fillRect(0,0,wrCanvas.width,wrCanvas.height);
+        if(!matches || matches.length===0) return;
+        const wins = matches.map(m=> m.winner===-1 ? 1 : 0); // 1 if AZ(white) won
+        const cum = []; let s=0; wins.forEach((v,i)=>{ s+=v; cum.push(100.0 * (s/(i+1))); });
+        // draw y axis ticks (0-100)
+        wrCtx.fillStyle='#000'; wrCtx.font='10px sans-serif';
+        for(let t=0;t<=100;t+=25){ const y = 4 + (wrCanvas.height-8) * (1 - t/100.0); wrCtx.fillText(t+'%', 2, y+3); wrCtx.strokeStyle='#eee'; wrCtx.beginPath(); wrCtx.moveTo(28, y); wrCtx.lineTo(wrCanvas.width-4, y); wrCtx.stroke(); }
+        // draw line (percent)
+        wrCtx.strokeStyle='#d9534f'; wrCtx.lineWidth=2; wrCtx.beginPath();
+        cum.forEach((v,i)=>{ const x = 36 + (wrCanvas.width-44) * (i / Math.max(1, cum.length-1)); const y = 4 + (wrCanvas.height-8) * (1 - v/100.0); if(i===0) wrCtx.moveTo(x,y); else wrCtx.lineTo(x,y); });
+        wrCtx.stroke();
+        // latest percent text
+        const last = cum[cum.length-1].toFixed(1) + '%'; wrCtx.fillStyle='#000'; wrCtx.fillText('白(AZ)勝率: ' + last, wrCanvas.width - 120, 12);
+      }
+
+      // augment updatePlots to also update winrate
+      const _origUpdatePlots = updatePlots;
+      updatePlots = function(payload){ _origUpdatePlots(payload); if(payload.matches) updateWinrate(payload.matches); };
+    
+      // CPU vs AlphaZero (server-side)
+      document.getElementById('cpu-vs-az').onclick = async ()=>{
+        const btn = document.getElementById('cpu-vs-az');
+        btn.disabled = true; btn.textContent='実行中...';
+        try{
+          const resp = await fetch('/play_vs_cpu', {method:'POST'});
+          const j = await resp.json();
+          if(j.error){ alert('エラー: '+j.error); btn.disabled=false; btn.textContent='CPU(黒) vs AlphaZero(白)'; return; }
+          initBoard(); render();
+          const hist = j.history;
+          let i=0;
+          const stepPlay = ()=>{
+            if(i>=hist.length){ btn.disabled=false; btn.textContent='CPU(黒) vs AlphaZero(白)'; document.getElementById('refresh-plot').click(); alert('対局終了。勝者: '+(j.winner===1?'黒': j.winner===-1?'白':'引き分け')+' スコア B:'+j.score.black+' W:'+j.score.white); return; }
+            const step = hist[i];
+            // show MCTS visits if available before applying move
+            if(step.visits){ window.pendingVisits = step.visits; window.lastMoveIndex = null; render();
+              setTimeout(()=>{
+                // apply move after short pause
+                window.pendingVisits = null;
+                if(step.move !== null){ const mr = Math.floor(step.move / SIZE), mc = step.move % SIZE; applyMove(mr,mc,step.player); window.lastMoveIndex = step.move; }
+                else { player = -step.player; window.lastMoveIndex = null; }
+                render(); i++; setTimeout(stepPlay, 180);
+              }, 350);
+            } else {
+              // no MCTS data, just apply move
+              if(step.move !== null){ const mr = Math.floor(step.move / SIZE), mc = step.move % SIZE; applyMove(mr,mc,step.player); window.lastMoveIndex = step.move; }
+              else { player = -step.player; window.lastMoveIndex = null; }
+              render(); i++; setTimeout(stepPlay, 180);
+            }
+          };
+          stepPlay();
+        }catch(e){ alert('サーバー対局呼び出し失敗: '+e); btn.disabled=false; btn.textContent='CPU(黒) vs AlphaZero(白)'; }
+      };
+
+      // server-side AI game endpoint removed from UI; only CPU vs AZ is provided
+
+      
+
+      document.getElementById('reset').onclick = async ()=>{
+        // call server to reset model (clear checkpoint)
+        try{
+          const r = await fetch('/reset_model', {method:'POST'});
+          const j = await r.json();
+          if(!j.ok){ alert('モデルリセット失敗'); }
+        }catch(e){ console.error('reset failed', e); }
+        initBoard(); player=1; render();
+      };
+
+      initBoard(); render();
+    </script>
+  </body>
+  </html>
