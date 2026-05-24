@@ -1,7 +1,7 @@
 from copy import deepcopy
 
     # CPUプレイヤー関数: ミニマックスとアルファベータ枝刈りでベストムーブを探索
-def choose_move_minimax(game, player, depth=6):
+def choose_move_minimax(game, player, depth=2):
     # Negamax with alpha-beta pruning. Returns best move index or None for pass.
     BOARD_SIZE = 8
 
